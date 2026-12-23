@@ -7,6 +7,7 @@ from webapp.constants import APP_DESCRIPTION
 from webapp.helpers import create_df, parse_bank_statement, show_df
 from webapp.logo import logo
 from webapp.models import ProcessedFile
+from webapp.sure_export import show_sure_export
 
 # number of files that need to be added before progress bar appears
 PBAR_MIN_FILES = 4
@@ -23,6 +24,7 @@ def app() -> pd.DataFrame:
     if "df" in st.session_state:
         df = st.session_state["df"]
 
+    processed_files = None
     if files:
         processed_files = process_files(files)
 
@@ -31,6 +33,9 @@ def app() -> pd.DataFrame:
 
     if df is not None:
         show_df(df)
+
+    if processed_files:
+        show_sure_export(processed_files)
 
     return df
 

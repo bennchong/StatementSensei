@@ -4,3 +4,6 @@ services:
     container_name: statementsensei
     ports:
       - "8501:8501"
+    environment:
+      SURE_URL: ${SURE_URL:-}
+      SURE_API_KEY: ${SURE_API_KEY:-}

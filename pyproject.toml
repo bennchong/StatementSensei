@@ -11,6 +11,8 @@ dependencies = [
     "pdftotext>=3.0.0",
     "pymupdf>=1.26.0",
     "monopoly-core==0.20.0",
+    "pydantic-settings>=2.9.1",
+    "requests>=2.32.4",
 ]
 name = "statement-sensei"
 version = "0.10.5"
