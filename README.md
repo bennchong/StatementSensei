@@ -113,6 +113,41 @@ or store them in an .env file in the project root:
 echo 'PDF_PASSWORDS=["foo"]' > .env
 ```
 
+# Sending statements to Sure
+Credit card statements can be sent straight to a [Sure](https://github.com/we-promise/sure) server. Create an API key with read and write access in Sure, then set these environment variables (or add them to the .env file) before starting the app:
+
+```sh
+export SURE_URL='https://sure.example.com'
+export SURE_API_KEY='your-api-key'
+```
+
+A "Send to Sure" section then appears below the transactions, where you can pick a credit card for each statement. The previous balance row is left out, so that old debt isn't counted twice. Statements are sent as drafts to review in Sure, unless you choose to import them immediately.
+
+> [!WARNING]
+> Anyone who can open the app can send transactions using this API key, so don't set it on a publicly accessible server.
+
+If both apps run in Docker, `localhost` in `SURE_URL` refers to the Statement Sensei container, so use an address that the container can reach.
+
+## Using it from a script
+`webapp.parsing` and `webapp.sure` don't depend on the user interface, so they can be used to process a folder of statements:
+
+```python
+from pathlib import Path
+
+from monopoly.pdf import PdfDocument
+
+from webapp.parsing import parse_document
+from webapp.sure import SureClient, SureSettings, send_statement
+
+client = SureClient.from_settings(SureSettings())
+card = next(account for account in client.list_accounts() if account.name == "My Card")
+
+for path in Path("statements/my-card").glob("*.pdf"):
+    statement = parse_document(PdfDocument(file_path=path))
+    send_statement(client, statement, card.id)
+```
+
 # Features
 - Supports uploading multiple bank statements
 - Allows unlocking of PDFs using user-provided credentials via the frontend
+- Sends credit card statements to Sure
