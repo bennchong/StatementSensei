@@ -42,6 +42,9 @@ def show_parsing_warnings(metadata: TransactionMetadata) -> None:
 def create_df(processed_files: list[ProcessedFile]) -> pd.DataFrame:
     dataframes = []
     for file in processed_files:
+        # every row may have been removed
+        if not file.transactions:
+            continue
         df = pd.DataFrame(file)
         df["date"] = pd.to_datetime(df["date"]).dt.date
         df["bank"] = file.metadata.bank_name
@@ -49,21 +52,34 @@ def create_df(processed_files: list[ProcessedFile]) -> pd.DataFrame:
         df = df.drop(columns="polarity")
         dataframes.append(df)
 
-    concat_df = pd.concat(dataframes)
+    if dataframes:
+        concat_df = pd.concat(dataframes)
+    else:
+        concat_df = pd.DataFrame(columns=["description", "amount", "date", "bank"]).astype({"amount": float})
     st.session_state["df"] = concat_df
     return concat_df
 
 
-def show_df(df: pd.DataFrame) -> None:
+def format_df(df: pd.DataFrame) -> pd.DataFrame:
     desired_order = ["date", "description", "amount", "bank"]
     columns_to_use = [col for col in desired_order if col in df.columns]
     df = df[columns_to_use]
     df.columns = [col.title() for col in df.columns]
+    return df
+
+
+def show_df(df: pd.DataFrame) -> None:
     st.dataframe(
-        df.style.format({"Amount": "{:,.2f}"}),
-        use_container_width=True,
+        format_df(df).style.format({"Amount": "{:,.2f}"}),
+        width="stretch",
         hide_index=True,
     )
+    show_summary(df)
+
+
+def show_summary(df: pd.DataFrame) -> None:
+    """Show the total and download button that go below the transactions."""
+    df = format_df(df)
     total_balance = df["Amount"].sum()
     st.write(f"Total Balance: ${total_balance:,.2f}")
     csv = df.to_csv(index=False).encode("utf-8")

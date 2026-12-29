@@ -4,7 +4,8 @@ from monopoly.pdf import MissingPasswordError, PdfDocument
 from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from webapp.constants import APP_DESCRIPTION
-from webapp.helpers import create_df, parse_bank_statement, show_df
+from webapp.editor import edit_transactions
+from webapp.helpers import create_df, parse_bank_statement, show_df, show_summary
 from webapp.logo import logo
 from webapp.models import ProcessedFile
 from webapp.sure_export import show_sure_export
@@ -28,14 +29,13 @@ def app() -> pd.DataFrame:
     if files:
         processed_files = process_files(files)
 
-        if processed_files:
-            df = create_df(processed_files)
-
-    if df is not None:
-        show_df(df)
-
     if processed_files:
+        processed_files = edit_transactions(processed_files)
+        df = create_df(processed_files)
+        show_summary(df)
         show_sure_export(processed_files)
+    elif df is not None:
+        show_df(df)
 
     return df
 
