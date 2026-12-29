@@ -129,7 +129,8 @@ class SureClient:
             )
             raise SureError(msg)
 
-        return SureImport(id=data["id"], rows_count=rows_count, published=publish)
+        # trust Sure's status over what was asked for, since it can leave an import as a draft
+        return SureImport(id=data["id"], rows_count=rows_count, published=data["status"] != "pending")
 
     def _request(self, method: str, path: str, **kwargs) -> dict:
         try:
@@ -161,14 +162,22 @@ class SureClient:
             raise SureError(msg) from err
 
 
-def send_statement(client: SureClient, file: ProcessedFile, account_id: str, *, publish: bool = False) -> SureImport:
+def send_statement(
+    client: SureClient,
+    file: ProcessedFile,
+    account_id: str,
+    *,
+    publish: bool = False,
+    publish_failed_checks: bool = False,
+) -> SureImport:
     """
     Send the transactions of a statement to an account, leaving out previous balance rows.
 
-    Statements that failed the safety check are always sent as drafts, since
-    their transactions may be wrong.
+    Statements that failed the safety check are sent as drafts, since their
+    transactions may be wrong, unless `publish_failed_checks` is also set.
     """
-    publish = publish and file.metadata.safety_check is not SafetyCheck.FAILED
+    if file.metadata.safety_check is SafetyCheck.FAILED:
+        publish = publish and publish_failed_checks
     return client.import_transactions(account_id, file.new_transactions, publish=publish)
 
 

@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -52,7 +53,9 @@ class FakeSureHandler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.imports.append(payload)
         rows_count = len(list(csv.DictReader(io.StringIO(payload["raw_file_content"]))))
-        self.reply(201, {"data": {"id": "import-1", "stats": {"rows_count": rows_count}}})
+        # like Sure, only the string "true" publishes
+        status = "importing" if payload["publish"] == "true" else "pending"
+        self.reply(201, {"data": {"id": "import-1", "status": status, "stats": {"rows_count": rows_count}}})
 
     def reply(self, status, body):
         headers = {}
@@ -113,11 +116,23 @@ def test_send_statement(sure, client, statement):
     assert result.published
 
 
-def test_failed_safety_check_is_never_published(sure, client, statement):
+def test_failed_safety_check_is_not_published_by_default(sure, client, statement):
     statement.metadata.safety_check = SafetyCheck.FAILED
     result = send_statement(client, statement, "card-1", publish=True)
     assert sure.imports[0]["publish"] == "false"
     assert not result.published
+
+
+def test_failed_safety_check_can_be_published(sure, client, statement):
+    statement.metadata.safety_check = SafetyCheck.FAILED
+    assert send_statement(client, statement, "card-1", publish=True, publish_failed_checks=True).published
+    assert not send_statement(client, statement, "card-1", publish_failed_checks=True).published
+
+
+def test_import_left_as_draft_by_sure_is_not_reported_as_published(sure, client, statement):
+    rows_count = len(statement.new_transactions)
+    sure.override = (201, {"data": {"id": "a", "status": "pending", "stats": {"rows_count": rows_count}}}, {})
+    assert not send_statement(client, statement, "card-1", publish=True).published
 
 
 def test_statement_with_only_previous_balance(sure, client, statement):
@@ -243,6 +258,56 @@ def test_app_sends_debit_statement_to_checking_account(sure, app_test, statement
     rows = list(csv.DictReader(io.StringIO(payload["raw_file_content"])))
     assert [row["amount"] for row in rows] == ["1500.00", "-50.00"]
     assert "Sure is importing them now" in app_test.success[0].value
+
+
+@pytest.fixture()
+def three_statements(statement):
+    statements = []
+    for name in ("a.pdf", "b.pdf", "c.pdf"):
+        copy = deepcopy(statement)
+        copy.metadata.file_name = name
+        copy.transactions[-1].description = name  # identical statements are only sent once
+        statements.append(copy)
+    with patch("webapp.app.process_files", return_value=statements):
+        yield statements
+
+
+def test_app_sends_every_statement_to_one_account(sure, app_test, three_statements):
+    app_test.run()
+    assert not app_test.exception
+    assert app_test.selectbox[0].label == "Account for all 3 statements"
+
+    app_test.selectbox[0].select_index(1)
+    app_test.button[0].click().run()
+    assert [payload["account_id"] for payload in sure.imports] == ["card-2"] * 3
+    assert len(app_test.success) == 3
+
+
+def test_app_overrides_the_account_for_some_statements(sure, app_test, three_statements):
+    app_test.run()
+    app_test.selectbox[0].select("Red Card (credit card, SGD)")
+    app_test.selectbox[1].select("Don't send")
+    app_test.selectbox[2].select("Everyday (checking, SGD)")
+    app_test.button[0].click().run()
+    assert not app_test.exception
+    assert [payload["account_id"] for payload in sure.imports] == ["bank-2", "card-2"]
+    assert "b.pdf" in sure.imports[0]["raw_file_content"]
+
+
+def test_app_imports_failed_checks_only_when_asked(sure, app_test, three_statements):
+    three_statements[0].metadata.safety_check = SafetyCheck.FAILED
+    app_test.run()
+    app_test.selectbox[0].select_index(0)
+    app_test.checkbox[0].check()
+    app_test.button[0].click().run()
+    assert [payload["publish"] for payload in sure.imports] == ["false", "true", "true"]
+    assert "as a draft because it failed the safety check" in app_test.success[0].value
+
+    app_test.selectbox[0].select_index(1)
+    app_test.checkbox[1].check()
+    app_test.button[0].click().run()
+    assert not app_test.exception
+    assert [payload["publish"] for payload in sure.imports[3:]] == ["true"] * 3
 
 
 def test_app_hides_sure_when_not_configured(monkeypatch, app_test):

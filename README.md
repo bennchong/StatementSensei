@@ -121,7 +121,7 @@ export SURE_URL='https://sure.example.com'
 export SURE_API_KEY='your-api-key'
 ```
 
-A "Send to Sure" section then appears below the transactions, where you can pick a credit card or checking account for each statement. The previous balance row on credit card statements is left out, so that old debt isn't counted twice. Statements are sent as drafts to review in Sure, unless you choose to import them immediately.
+A "Send to Sure" section then appears below the transactions, where you can pick a credit card or checking account. If you upload several statements, the account applies to all of them, unless you choose a different one for some. The previous balance row on credit card statements is left out, so that old debt isn't counted twice. Statements are sent as drafts to review in Sure, unless you choose to import them immediately. Statements that failed the safety check stay drafts, unless you also tick the box to import those.
 
 > [!WARNING]
 > Anyone who can open the app can send transactions using this API key, so don't set it on a publicly accessible server.
