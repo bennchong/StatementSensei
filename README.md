@@ -123,6 +123,8 @@ export SURE_API_KEY='your-api-key'
 
 A "Send to Sure" section then appears below the transactions, where you can pick a credit card or checking account. If you upload several statements, the account applies to all of them, unless you choose a different one for some. The previous balance row on credit card statements is left out, so that old debt isn't counted twice. Statements are sent as drafts to review in Sure, unless you choose to import them immediately. Statements that failed the safety check stay drafts, unless you also tick the box to import those.
 
+Categories are sent along with the transactions. Sure ignores the categories of a draft until you open its configuration page (linked after sending) and press "Apply configuration", so do that before publishing it. Imported transactions are categorized right away, unless they already have a category in Sure.
+
 > [!WARNING]
 > Anyone who can open the app can send transactions using this API key, so don't set it on a publicly accessible server.
 
@@ -151,4 +153,15 @@ for path in Path("statements/my-card").glob("*.pdf"):
 - Supports uploading multiple bank statements
 - Allows editing and removing transactions before downloading or sending them
 - Allows unlocking of PDFs using user-provided credentials via the frontend
-- Sends credit card and checking account statements to Sure
+- Categorizes transactions using keyword rules, Google Gemini or LM Studio
+- Sends credit card and checking account statements to Sure, using the categories in Sure
+
+# Categorization
+Pick a categorizer at the top of the page:
+- Rules: matches keywords in the description, using rules that you can edit
+- Google Gemini: needs the `GEMINI_API_KEY` environment variable, and sends each description to Google
+- LM Studio: sends each description to an LM Studio server. In Docker, `localhost` refers to the Statement Sensei container, so use an address that the container can reach
+
+If [Sure](#sending-statements-to-sure) is set up, the categories come from Sure. Otherwise, a default list is used. You can change the category of a transaction in the table.
+
+To add a new categorizer, implement a `TransactionCategorizer` in `webapp/categorization.py` and register it with `register_categorizer`.

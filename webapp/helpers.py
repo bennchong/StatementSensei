@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 from monopoly.pdf import MissingOCRError, PdfDocument
 
+from webapp.categorizer.constants import DEFAULT_CATEGORY
 from webapp.models import ProcessedFile, SafetyCheck, TransactionMetadata
 from webapp.parsing import add_ocr_layer, parse_document
 
@@ -48,6 +49,7 @@ def create_df(processed_files: list[ProcessedFile]) -> pd.DataFrame:
         df = pd.DataFrame(file)
         df["date"] = pd.to_datetime(df["date"]).dt.date
         df["bank"] = file.metadata.bank_name
+        df["category"] = file.categories or DEFAULT_CATEGORY
 
         df = df.drop(columns="polarity")
         dataframes.append(df)
@@ -55,13 +57,15 @@ def create_df(processed_files: list[ProcessedFile]) -> pd.DataFrame:
     if dataframes:
         concat_df = pd.concat(dataframes)
     else:
-        concat_df = pd.DataFrame(columns=["description", "amount", "date", "bank"]).astype({"amount": float})
+        concat_df = pd.DataFrame(columns=["description", "amount", "date", "bank", "category"]).astype(
+            {"amount": float}
+        )
     st.session_state["df"] = concat_df
     return concat_df
 
 
 def format_df(df: pd.DataFrame) -> pd.DataFrame:
-    desired_order = ["date", "description", "amount", "bank"]
+    desired_order = ["date", "description", "amount", "bank", "category"]
     columns_to_use = [col for col in desired_order if col in df.columns]
     df = df[columns_to_use]
     df.columns = [col.title() for col in df.columns]

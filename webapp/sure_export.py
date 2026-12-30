@@ -56,6 +56,27 @@ def get_accounts(_client: SureClient, url: str) -> list[SureAccount]:  # noqa: A
     return [account for account in _client.list_accounts() if account.is_credit_card or account.is_checking]
 
 
+@st.cache_data(ttl=60, show_spinner="Loading categories from Sure")
+def get_categories(_client: SureClient, url: str) -> tuple[list[str], str]:  # noqa: ARG001 (url is the cache key)
+    """Return the names of the categories in Sure, and an error if they could not be loaded."""
+    try:
+        return [category.name for category in _client.list_categories()], ""
+    except SureError as err:
+        return [], str(err)
+
+
+def get_sure_categories() -> list[str]:
+    """Return the names of the categories in Sure, or nothing if Sure isn't configured or available."""
+    settings = SureSettings()
+    if not settings.is_configured:
+        return []
+    client = SureClient.from_settings(settings)
+    categories, error = get_categories(client, client.url)
+    if error:
+        st.warning(f"Using the default categories, since the ones in Sure could not be loaded. {error}", icon="⚠️")
+    return categories
+
+
 def label_accounts(accounts: list[SureAccount]) -> dict[str, SureAccount]:
     """Give each account a unique label, since streamlit can't tell apart options with the same label."""
     names = [
@@ -144,14 +165,23 @@ def send_file(
         return
 
     sent.add(fingerprint)
+    has_categories = result.categories_count and not result.categories_error
+    if result.categories_error:
+        st.warning(f"{file_name} was sent, but some categories could not be set: {result.categories_error}")
     if result.published:
         st.success(
-            f"Sent {result.rows_count} transactions from {file_name} to {account.name}. Sure is importing them now."
+            f"Sent {result.rows_count} transactions from {file_name} to {account.name}. "
+            + (f"{result.categories_count} have a category." if has_categories else "Sure is importing them now.")
         )
     else:
         held_back = publish and file.metadata.safety_check is SafetyCheck.FAILED and not publish_failed_checks
         reason = " because it failed the safety check" if held_back else ""
         st.success(
             f"Sent {result.rows_count} transactions from {file_name} to {account.name} as a draft{reason}. "
-            f"[Review and publish it in Sure]({client.imports_url})"
+            + (
+                f"To keep its {result.categories_count} categories, [open it in Sure]"
+                f"({client.configuration_url(result.id)}) and press “Apply configuration” before publishing it."
+                if has_categories
+                else f"[Review and publish it in Sure]({client.imports_url})"
+            )
         )

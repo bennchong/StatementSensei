@@ -1,8 +1,12 @@
+from dataclasses import replace
+
 import pandas as pd
 import streamlit as st
 from monopoly.pdf import MissingPasswordError, PdfDocument
 from streamlit.runtime.uploaded_file_manager import UploadedFile
 
+from webapp.categorization import CategorizationError, CategorizerConfiguration, categorize_transactions
+from webapp.categorizer_form import get_categorizer_configuration
 from webapp.constants import APP_DESCRIPTION
 from webapp.editor import edit_transactions
 from webapp.helpers import create_df, parse_bank_statement, show_df, show_summary
@@ -19,6 +23,7 @@ def app() -> pd.DataFrame:
     st.image(logo, width=450)
     st.markdown(APP_DESCRIPTION)
 
+    configuration = get_categorizer_configuration()
     files = get_files()
 
     df = None
@@ -26,11 +31,11 @@ def app() -> pd.DataFrame:
         df = st.session_state["df"]
 
     processed_files = None
-    if files:
-        processed_files = process_files(files)
+    if files and configuration:
+        processed_files = process_files(files, configuration)
 
     if processed_files:
-        processed_files = edit_transactions(processed_files)
+        processed_files = edit_transactions(processed_files, configuration.permitted_categories())
         df = create_df(processed_files)
         show_summary(df)
         show_sure_export(processed_files)
@@ -40,7 +45,9 @@ def app() -> pd.DataFrame:
     return df
 
 
-def process_files(uploaded_files: list[UploadedFile]) -> list[ProcessedFile] | None:
+def process_files(
+    uploaded_files: list[UploadedFile], configuration: CategorizerConfiguration
+) -> list[ProcessedFile] | None:
     num_files = len(uploaded_files)
     show_pbar = num_files > PBAR_MIN_FILES
 
@@ -65,8 +72,10 @@ def process_files(uploaded_files: list[UploadedFile]) -> list[ProcessedFile] | N
                 document = handle_encrypted_document(document)
 
         if document:
-            processed_file = handle_file(document)
-            processed_files.append(processed_file)
+            try:
+                processed_files.append(handle_file(document, configuration))
+            except CategorizationError as error:
+                st.error(str(error), icon="❗")
 
     if pbar:
         pbar.empty()
@@ -74,15 +83,31 @@ def process_files(uploaded_files: list[UploadedFile]) -> list[ProcessedFile] | N
     return processed_files
 
 
-def handle_file(document: PdfDocument) -> ProcessedFile | None:
+def handle_file(document: PdfDocument, configuration: CategorizerConfiguration) -> ProcessedFile:
     document_id = document.xref_get_key(-1, "ID")[-1]
     uuid = document.name + document_id
-    if uuid in st.session_state:
-        return st.session_state[uuid]
+    if uuid not in st.session_state:
+        st.session_state[uuid] = parse_bank_statement(document)
 
-    file = parse_bank_statement(document)
-    st.session_state[uuid] = file
-    return file
+    # cached separately, so that changing the categorizer doesn't parse the statement again
+    categorized_uuid = f"{uuid}:{configuration.cache_signature()}"
+    if categorized_uuid not in st.session_state:
+        st.session_state[categorized_uuid] = categorize_file(st.session_state[uuid], configuration)
+    return st.session_state[categorized_uuid]
+
+
+def categorize_file(file: ProcessedFile, configuration: CategorizerConfiguration) -> ProcessedFile:
+    try:
+        with st.spinner(f"Categorizing {file.metadata.file_name}"):
+            result = categorize_transactions(file.transactions, configuration=configuration)
+    except (ImportError, ValueError) as error:
+        msg = f"{configuration.name.title()} categorization failed: {error}"
+        raise CategorizationError(msg) from error
+    return replace(
+        file,
+        categories=result.categories,
+        metadata=replace(file.metadata, categorizer=result.categorizer),
+    )
 
 
 def handle_encrypted_document(document: PdfDocument) -> PdfDocument | None:
