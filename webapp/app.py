@@ -6,7 +6,7 @@ from monopoly.pdf import MissingPasswordError, PdfDocument
 from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from webapp.categorization import CategorizationError, CategorizerConfiguration, categorize_transactions
-from webapp.categorizer_form import get_categorizer_configuration
+from webapp.categorizer_form import CATEGORIZER_LABELS, get_categorizer_configuration
 from webapp.constants import APP_DESCRIPTION
 from webapp.editor import edit_transactions
 from webapp.helpers import create_df, parse_bank_statement, show_df, show_summary
@@ -92,8 +92,17 @@ def handle_file(document: PdfDocument, configuration: CategorizerConfiguration) 
     # cached separately, so that changing the categorizer doesn't parse the statement again
     categorized_uuid = f"{uuid}:{configuration.cache_signature()}"
     if categorized_uuid not in st.session_state:
-        st.session_state[categorized_uuid] = categorize_file(st.session_state[uuid], configuration)
-    return st.session_state[categorized_uuid]
+        try:
+            st.session_state[categorized_uuid] = categorize_file(st.session_state[uuid], configuration)
+        except CategorizationError as error:
+            # don't repeat the request each time the page updates, since it can be slow or cost money
+            st.session_state[categorized_uuid] = error
+
+    result = st.session_state[categorized_uuid]
+    if isinstance(result, CategorizationError):
+        st.button("Try again", key=f"retry_{categorized_uuid}", on_click=st.session_state.pop, args=[categorized_uuid])
+        raise result
+    return result
 
 
 def categorize_file(file: ProcessedFile, configuration: CategorizerConfiguration) -> ProcessedFile:
@@ -101,7 +110,7 @@ def categorize_file(file: ProcessedFile, configuration: CategorizerConfiguration
         with st.spinner(f"Categorizing {file.metadata.file_name}"):
             result = categorize_transactions(file.transactions, configuration=configuration)
     except (ImportError, ValueError) as error:
-        msg = f"{configuration.name.title()} categorization failed: {error}"
+        msg = f"{CATEGORIZER_LABELS[configuration.name]} categorization failed: {error}"
         raise CategorizationError(msg) from error
     return replace(
         file,

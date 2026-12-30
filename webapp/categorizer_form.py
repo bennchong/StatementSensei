@@ -4,11 +4,13 @@ import pandas as pd
 import streamlit as st
 
 from webapp.categorization import CategorizationError, CategorizerConfiguration
-from webapp.categorizer.constants import DEFAULT_RULES
+from webapp.categorizer.constants import DEFAULT_CLAUDE_MODEL, DEFAULT_OPENAI_MODEL, DEFAULT_RULES
 from webapp.sure_export import get_sure_categories
 
 CATEGORIZER_LABELS = {
     "rules": "Rules",
+    "claude": "Claude",
+    "openai": "OpenAI",
     "gemini": "Google Gemini",
     "lmstudio": "LM Studio",
 }
@@ -19,6 +21,8 @@ def get_categorizer_configuration() -> CategorizerConfiguration | None:
     st.session_state.setdefault("categorizer_name", "rules")
     st.session_state.setdefault("lm_studio_url", "http://localhost:1234/v1")
     st.session_state.setdefault("lm_studio_model", "")
+    st.session_state.setdefault("claude_model", DEFAULT_CLAUDE_MODEL)
+    st.session_state.setdefault("openai_model", DEFAULT_OPENAI_MODEL)
 
     categories = get_sure_categories()
     default_rules = create_default_rules(categories)
@@ -33,6 +37,12 @@ def get_categorizer_configuration() -> CategorizerConfiguration | None:
     if name == "lmstudio":
         st.text_input("LM Studio server URL", key="lm_studio_url")
         st.text_input("LM Studio model", key="lm_studio_model")
+    elif name == "claude":
+        st.text_input("Claude model", key="claude_model", help="claude-haiku-5-5 is a cheaper option")
+        st.caption("Sends each description, and whether money came in or went out, to Anthropic.")
+    elif name == "openai":
+        st.text_input("OpenAI model", key="openai_model", help="gpt-6-luna is a cheaper option")
+        st.caption("Sends each description, and whether money came in or went out, to OpenAI.")
     elif name == "rules":
         rules = edit_rules(default_rules, categories)
 
@@ -40,6 +50,8 @@ def get_categorizer_configuration() -> CategorizerConfiguration | None:
         name=name,
         lm_studio_url=st.session_state["lm_studio_url"],
         lm_studio_model=st.session_state["lm_studio_model"],
+        claude_model=st.session_state["claude_model"],
+        openai_model=st.session_state["openai_model"],
         rules=rules,
         categories=tuple(categories),
     )

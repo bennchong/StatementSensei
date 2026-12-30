@@ -153,12 +153,14 @@ for path in Path("statements/my-card").glob("*.pdf"):
 - Supports uploading multiple bank statements
 - Allows editing and removing transactions before downloading or sending them
 - Allows unlocking of PDFs using user-provided credentials via the frontend
-- Categorizes transactions using keyword rules, Google Gemini or LM Studio
+- Categorizes transactions using keyword rules, Claude, OpenAI, Google Gemini or LM Studio
 - Sends credit card and checking account statements to Sure, using the categories in Sure
 
 # Categorization
 Pick a categorizer at the top of the page:
 - Rules: matches keywords in the description, using rules that you can edit
+- Claude: needs the `ANTHROPIC_API_KEY` environment variable. Sends each description, and whether money came in or went out, to Anthropic
+- OpenAI: needs the `OPENAI_API_KEY` environment variable. Sends each description, and whether money came in or went out, to OpenAI
 - Google Gemini: needs the `GEMINI_API_KEY` environment variable, and sends each description to Google
 - LM Studio: sends each description to an LM Studio server. In Docker, `localhost` refers to the Statement Sensei container, so use an address that the container can reach
 

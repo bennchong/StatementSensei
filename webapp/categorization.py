@@ -6,14 +6,19 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from .categorizer.claude import ClaudeCategorizer
 from .categorizer.constants import (
     CATEGORIZER_ENV_VAR,
     DEFAULT_CATEGORIZER_NAME,
     DEFAULT_CATEGORY,
+    DEFAULT_CLAUDE_MODEL,
+    DEFAULT_OPENAI_MODEL,
     DEFAULT_RULES,
+    CategorizationError,
 )
 from .categorizer.googleai import GeminiCategorizer
 from .categorizer.lmstudio import LMStudioCategorizer
+from .categorizer.openai_api import OpenAICategorizer
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -30,10 +35,6 @@ class TransactionCategorizer(Protocol):
     def categorize(self, transactions: Sequence[TransactionLike]) -> list[str]: ...
 
 
-class CategorizationError(ValueError):
-    """Raised when the selected categorizer cannot produce valid categories."""
-
-
 def _default_rules() -> tuple[tuple[str, tuple[str, ...]], ...]:
     return tuple((category, tuple(keywords)) for category, keywords in DEFAULT_RULES.items())
 
@@ -43,6 +44,8 @@ class CategorizerConfiguration:
     name: str = "rules"
     lm_studio_url: str = ""
     lm_studio_model: str = ""
+    claude_model: str = DEFAULT_CLAUDE_MODEL
+    openai_model: str = DEFAULT_OPENAI_MODEL
     rules: tuple[tuple[str, tuple[str, ...]], ...] = _default_rules()
     # categories that the AI categorizers can pick from, instead of the ones that have rules
     categories: tuple[str, ...] = ()
@@ -78,6 +81,12 @@ class CategorizerConfiguration:
                 raise CategorizationError("LM Studio server URL is required.")
             if not self.lm_studio_model.strip():
                 raise CategorizationError("LM Studio model identifier is required.")
+        if self.name == "claude" and not self.claude_model.strip():
+            msg = "Claude model is required."
+            raise CategorizationError(msg)
+        if self.name == "openai" and not self.openai_model.strip():
+            msg = "OpenAI model is required."
+            raise CategorizationError(msg)
         if self.name == "rules":
             self.normalized_rules()
 
@@ -87,6 +96,10 @@ class CategorizerConfiguration:
         if self.name == "lmstudio":
             payload["url"] = self.normalized_lm_studio_url()
             payload["model"] = self.lm_studio_model.strip()
+        if self.name == "claude":
+            payload["model"] = self.claude_model.strip()
+        if self.name == "openai":
+            payload["model"] = self.openai_model.strip()
         if self.name == "rules":
             payload["rules"] = self.normalized_rules()
         else:
@@ -140,6 +153,14 @@ def categorize_transactions(
         )
     elif configuration.name == "gemini":
         categorizer = GeminiCategorizer(categories=configuration.permitted_categories())
+    elif configuration.name == "claude":
+        categorizer = ClaudeCategorizer(
+            model=configuration.claude_model.strip(), categories=configuration.permitted_categories()
+        )
+    elif configuration.name == "openai":
+        categorizer = OpenAICategorizer(
+            model=configuration.openai_model.strip(), categories=configuration.permitted_categories()
+        )
     else:
         categorizer = get_categorizer(configuration.name)
 
@@ -177,3 +198,5 @@ register_categorizer(NoOpCategorizer())
 register_categorizer(RuleBasedCategorizer(DEFAULT_RULES))
 register_categorizer(GeminiCategorizer())
 register_categorizer(LMStudioCategorizer())
+register_categorizer(ClaudeCategorizer())
+register_categorizer(OpenAICategorizer())

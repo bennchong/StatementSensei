@@ -7,3 +7,6 @@ services:
     environment:
       SURE_URL: ${SURE_URL:-}
       SURE_API_KEY: ${SURE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
