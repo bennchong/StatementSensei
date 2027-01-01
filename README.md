@@ -149,5 +149,6 @@ for path in Path("statements/my-card").glob("*.pdf"):
 
 # Features
 - Supports uploading multiple bank statements
+- Allows editing and removing transactions before downloading or sending them
 - Allows unlocking of PDFs using user-provided credentials via the frontend
 - Sends credit card and checking account statements to Sure
