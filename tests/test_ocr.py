@@ -13,7 +13,7 @@ ROWS = [
 ]
 
 
-def create_hsbc_scan() -> bytes:
+def create_hsbc_scan(producer: str) -> bytes:
     """Create a made-up HSBC statement that only has an image, like the ones from its website."""
     statement = pymupdf.open()
     page = statement.new_page()
@@ -26,15 +26,17 @@ def create_hsbc_scan() -> bytes:
     scan = pymupdf.open()
     scan_page = scan.new_page()
     scan_page.insert_image(scan_page.rect, pixmap=page.get_pixmap(dpi=300))
-    scan.set_metadata({"producer": "OpenText Output Transformation Engine - 20.4"})
+    scan.set_metadata({"producer": producer})
     return scan.tobytes()
 
 
-def test_scanned_statement():
+@pytest.mark.parametrize("version", ["20.4", "24.4 "])
+def test_scanned_statement(version):
+    scan = create_hsbc_scan(f"OpenText Output Transformation Engine - {version}")
     with pytest.raises(MissingOCRError):
-        parse_document(PdfDocument(file_bytes=create_hsbc_scan()))
+        parse_document(PdfDocument(file_bytes=scan))
 
-    file = parse_document(add_ocr_layer(PdfDocument(file_bytes=create_hsbc_scan())))
+    file = parse_document(add_ocr_layer(PdfDocument(file_bytes=scan)))
     assert file.metadata.bank_name == "Hsbc"
     assert [(tx.date, tx.description, tx.amount) for tx in file.transactions] == [
         ("2025-12-07", "TOAST BOX SINGAPORE SG", -12.40),

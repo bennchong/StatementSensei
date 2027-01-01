@@ -5,7 +5,9 @@ Nothing here may import streamlit, so that scripts can reuse it.
 """
 
 from monopoly.banks import BankDetector, banks
+from monopoly.banks.hsbc import Hsbc
 from monopoly.generic import GenericBank
+from monopoly.identifiers import MetadataIdentifier
 from monopoly.pdf import PdfDocument, PdfParser
 from monopoly.pipeline import Pipeline
 from monopoly.statements import BaseStatement, CreditStatement
@@ -13,6 +15,13 @@ from monopoly.statements.base import SafetyCheckError
 from pydantic import SecretStr
 
 from webapp.models import ProcessedFile, SafetyCheck, TransactionMetadata
+
+# monopoly only knows about version 20.4, which HSBC used for statements from its website and app until it upgraded.
+# The version is included since other banks could use the same software
+HSBC_IDENTIFIER = [MetadataIdentifier(format="PDF 1.7", producer="OpenText Output Transformation Engine - 24.4")]
+if HSBC_IDENTIFIER not in Hsbc.identifiers:
+    Hsbc.identifiers.append(HSBC_IDENTIFIER)
+    Hsbc.pdf_config.ocr_identifiers.append(HSBC_IDENTIFIER)
 
 
 def build_pipeline(document: PdfDocument, password: str | None = None) -> tuple[Pipeline, PdfParser]:
