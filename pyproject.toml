@@ -21,7 +21,8 @@ readme = "README.md"
 
 [project.optional-dependencies]
 ocr = [
-    "ocrmypdf>=16.10.2",
+    # monopoly passes options that ocrmypdf 17 rejects
+    "ocrmypdf>=16.10.2,<17",
 ]
 
 [build-system]
